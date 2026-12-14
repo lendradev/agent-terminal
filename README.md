@@ -52,10 +52,16 @@ Serve terminal sessions over HTTP so an agent can drive them step by step:
 agent-terminal serve --addr 127.0.0.1:8733 htop
 ```
 
-The command on the command line starts the first session. More sessions are
-created with `POST /sessions`, and every other endpoint takes a `session`
-query parameter. Several TUI applications can run at the same time without
-blocking each other.
+The command on the command line starts the first session and is optional.
+Start without one and every program is created on demand:
+
+```bash
+agent-terminal serve --addr 127.0.0.1:8733
+```
+
+More sessions are created with `POST /sessions`, and every other endpoint
+takes a `session` query parameter. Several TUI applications can run at the
+same time without blocking each other.
 
 ## Commands
 
@@ -149,6 +155,8 @@ Key names: a single character, `enter`, `tab`, `escape`, `space`, `backspace`,
 - The emulator covers what terminal applications normally use: colors, cursor
   movement, erase, scroll regions and mouse reporting. It is not a complete
   VT emulator and does not handle every escape sequence.
+- Terminal queries are answered and passed on to the program, so programs that
+  ask for the foreground or background color run normally.
 - Mouse events are only delivered to programs that enabled mouse reporting.
 - The font is detected on the host, so a machine without a monospace font needs
   `--font` or a font installed.

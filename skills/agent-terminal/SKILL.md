@@ -55,6 +55,9 @@ agent-terminal run --out shot.png -- top -b -n 1
 The program needs a moment to draw. `--wait 1200ms` waits for it to be quiet;
 the default is 800ms. If a snapshot comes out blank, raise the wait.
 
+The wait ends early when the program exits, so a short lived program does not
+block for the whole timeout.
+
 ## Reading positions
 
 ```bash
@@ -108,6 +111,13 @@ HTTP on loopback:
 agent-terminal serve --addr 127.0.0.1:8733 htop
 ```
 
+The command is optional. Starting without one gives an empty server where
+every program is created on demand:
+
+```bash
+agent-terminal serve --addr 127.0.0.1:8733
+```
+
 Several programs can run at the same time. Start one more with:
 
 ```bash
@@ -116,7 +126,8 @@ curl -s -X POST -d '{"command":"vim","cols":100,"rows":30}' \
 ```
 
 Then address it with `?session=s2` on every other endpoint. Sessions are fully
-independent: each has its own pty, size and screen.
+independent: each has its own pty, size and screen. Session ids are `s1`, `s2`
+and are never reused.
 
 | Endpoint | Body | Effect |
 |---|---|---|
@@ -142,12 +153,36 @@ curl -s -X POST -d '{"keys":"q"}' http://127.0.0.1:8733/keys
 curl -s http://127.0.0.1:8733/png?out=shot.png
 ```
 
+The PNG endpoint defaults to a temporary file when `out` is missing.
+
 ## Mouse clicks
 
 Clicks only reach programs that enabled mouse reporting. The tool detects the
 mode from the program output and reports an error when the program did not ask
 for mouse events, so a failed click means the program wants keyboard input
 instead.
+
+## Programs that query the terminal
+
+Some programs ask the terminal about itself: the foreground and background
+color, the device attributes, the cursor position. The tool answers those
+queries and passes the answers on, so such programs run normally.
+
+Programs that also use the mouse, alternate screen, or scroll regions work as
+well. Full screen programs that redraw on every keystroke need a `wait`
+before the snapshot, otherwise the capture catches a half drawn frame.
+
+## Troubleshooting
+
+- **Snapshot is blank.** The program had not drawn yet. Raise `--wait`.
+- **Snapshot shows only part of the screen.** The program was still drawing.
+  Raise `--wait` and snapshot again.
+- **Click reports that mouse reporting is off.** The program wants keyboard
+  input. Use keys instead.
+- **Text dump is right but the PNG looks empty.** The program wrote text
+  without colors. Check the JSON cells.
+- **The program exits before the snapshot.** That is normal; the wait stops
+  as soon as the program is gone.
 
 ## Notes for agents
 
