@@ -1,68 +1,58 @@
 ---
 name: agent-terminal
-description: Drive terminal and TUI applications headlessly and take screenshots an AI agent with vision can read. Use when testing a TUI app, when a terminal program needs visual inspection, when an agent must interact with a command line program and see the result, or when a screenshot of a terminal session is needed. Triggers include "test this TUI", "screenshot the terminal", "headless TUI", "drive this CLI app", "what does this terminal program look like".
+description: Drive a terminal or TUI program headlessly and take a PNG screenshot an AI agent with vision can read. Use to test a TUI app, inspect what a command line program draws, interact with a program and see the result, or capture a terminal screen. Triggers include "test this TUI", "screenshot the terminal", "headless TUI", "drive this CLI app", "what does this terminal program look like".
 ---
 
 # Agent Terminal
 
-`agent-terminal` runs a program inside a pseudo terminal, drives it, and writes
-a PNG screenshot of the screen. It is the terminal counterpart of a browser
-automation tool: the agent looks at a picture and reads exact cell positions.
+Runs a program in a pty, sends it keys and mouse events, writes a PNG of the
+screen. Nothing appears on the user's display.
 
-Everything is headless. The program never opens a window on the user's desktop.
+Two outputs matter: the PNG for what the screen looks like, and the JSON grid
+for where things are. The grid gives the row and column of every non-blank
+cell, so a position read off the PNG can be turned into an exact coordinate
+instead of a guess.
 
 ## Setup
-
-The binary must be on PATH:
 
 ```bash
 agent-terminal --help
 ```
 
-If it is missing, install it from the repository:
+Missing? `go install github.com/lendradev/agent-terminal/cmd/agent-terminal@latest`.
+
+A monospace font must exist on the machine. One is detected automatically;
+pass `--font /path/to/font.ttf` if detection fails.
+
+## Loop
+
+1. Snapshot the program.
+2. Look at the PNG.
+3. Read the JSON grid for exact positions.
+4. Send keys, text, or a click.
+5. Snapshot again.
+
+## Snapshot
 
 ```bash
-go install github.com/lendradev/agent-terminal/cmd/agent-terminal@latest
+agent-terminal run --cols 100 --rows 30 --out shot.png --json shot.json htop
 ```
 
-A monospace font must exist on the machine. The tool auto detects one; pass
-`--font /path/to/font.ttf` when detection fails.
-
-## The loop that works
-
-1. Start the program and take a snapshot.
-2. Read the PNG to see what is on screen.
-3. Read the JSON grid to learn exact cell positions.
-4. Send a key, type text, or click a cell.
-5. Snapshot again and compare.
-
-Positions are **cells** (row, column), zero based, not pixels. A terminal of
-80x24 has 80 columns and 24 rows. Pixel coordinates are a side effect of the
-font metrics and are not what the API takes.
-
-## One snapshot
-
-```bash
-agent-terminal run --cols 100 --rows 30 --out shot.png --json shot.json --text shot.txt htop
-```
-
-Use `--` before the program so its own flags are not eaten:
+`--` separates the program's own flags from the tool's:
 
 ```bash
 agent-terminal run --out shot.png -- top -b -n 1
 ```
 
-The program needs a moment to draw. `--wait 1200ms` waits for it to be quiet;
-the default is 800ms. If a snapshot comes out blank, raise the wait.
+`--wait` is how long to wait for the program to stop writing. Default 800ms.
+Raise it when the program draws slowly. The wait ends as soon as the program
+exits, so a short lived program returns immediately.
 
-The wait ends early when the program exits, so a short lived program does not
-block for the whole timeout.
+## Positions
 
-## Reading positions
-
-```bash
-agent-terminal run --cols 100 --rows 30 --json shot.json htop
-```
+Cells, not pixels: row and column, zero based. An 80x24 terminal has 80
+columns and 24 rows. Pixel positions depend on the font, so they are not part
+of the interface.
 
 ```json
 {
@@ -73,12 +63,12 @@ agent-terminal run --cols 100 --rows 30 --json shot.json htop
 }
 ```
 
-Every non-blank cell carries its absolute position. To find a field, search
-the cells for the label and read the column of the value next to it.
+To find a field, look up the label in `cells` and read the column of the value
+next to it.
 
-## Interaction
+## Script
 
-Use a JSON script when the interaction is a known sequence:
+For a known sequence of steps:
 
 ```json
 {
@@ -98,102 +88,73 @@ agent-terminal script steps.json
 
 Actions: `wait`, `type`, `key`, `click`, `resize`, `snapshot`, `text`.
 
-Key names: a single character, `enter`, `tab`, `escape`, `space`, `backspace`,
-`up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, `delete`,
-`insert`, `f1` to `f12`, with the prefixes `ctrl+`, `alt+`, `shift+`.
+Key names: a single character, or `enter` `tab` `escape` `space` `backspace`
+`up` `down` `left` `right` `home` `end` `pageup` `pagedown` `delete` `insert`
+`f1` to `f12`, with the prefixes `ctrl+`, `alt+`, `shift+`.
 
-## Interactive sessions
+## Live sessions
 
-For a program that needs decisions between steps, serve it and drive it over
-HTTP on loopback:
+When the next step depends on what the screen shows, serve the program and
+drive it over HTTP on loopback:
 
 ```bash
 agent-terminal serve --addr 127.0.0.1:8733 htop
 ```
 
-The command is optional. Starting without one gives an empty server where
-every program is created on demand:
+The command is optional. Without it the server starts empty and every program
+is created on demand.
+
+More than one program can run at once:
 
 ```bash
-agent-terminal serve --addr 127.0.0.1:8733
-```
-
-Several programs can run at the same time. Start one more with:
-
-```bash
-curl -s -X POST -d '{"command":"vim","cols":100,"rows":30}' \
+curl -s -X POST -d '{"command":"less","cols":100,"rows":30}' \
   http://127.0.0.1:8733/sessions
 ```
 
-Then address it with `?session=s2` on every other endpoint. Sessions are fully
-independent: each has its own pty, size and screen. Session ids are `s1`, `s2`
-and are never reused.
-
-| Endpoint | Body | Effect |
-|---|---|---|
-| `GET /sessions` | | List open session ids |
-| `POST /sessions` | `{"command":"vim","cols":100,"rows":30}` | Start a session, returns its id |
-| `GET /close?session=s1` | | Stop a session |
-| `GET /state` | | Current size in cells |
-| `GET /text` | | Screen as plain text |
-| `GET /cells` | | Screen as JSON cells |
-| `GET /png?out=PATH` | | Write a PNG, returns its path |
-| `POST /type` | `{"text":"..."}` | Send literal text |
-| `POST /keys` | `{"keys":"ctrl+c"}` | Send key presses |
-| `POST /click` | `{"row":12,"col":40}` | Click a cell |
-| `POST /resize` | `{"cols":100,"rows":30}` | Resize |
-
-Every endpoint except `/sessions` accepts `?session=s1`. Without it the first
-open session is used.
-
-Example:
+Address it with `?session=s2` on every other endpoint. Sessions are
+independent: own pty, own size, own screen. Ids are `s1`, `s2`, never reused.
 
 ```bash
 curl -s -X POST -d '{"keys":"q"}' http://127.0.0.1:8733/keys
-curl -s http://127.0.0.1:8733/png?out=shot.png
+curl -s "http://127.0.0.1:8733/png?session=s2&out=shot.png"
 ```
 
-The PNG endpoint defaults to a temporary file when `out` is missing.
+Endpoints: `GET /sessions`, `POST /sessions`, `GET /close?session=s1`,
+`GET /state`, `GET /text`, `GET /cells`, `GET /png?out=PATH`,
+`POST /type` `{"text":"..."}`, `POST /keys` `{"keys":"ctrl+c enter"}`,
+`POST /click` `{"row":12,"col":40}`, `POST /resize` `{"cols":100,"rows":30}`.
 
-## Mouse clicks
+Without `?session=` the first open session is used. `/png` without `out`
+writes to a temporary file.
 
-Clicks only reach programs that enabled mouse reporting. The tool detects the
-mode from the program output and reports an error when the program did not ask
-for mouse events, so a failed click means the program wants keyboard input
-instead.
+## Mouse
 
-## Programs that query the terminal
+A click only reaches a program that turned on mouse reporting. The tool
+watches the program output for that mode and returns an error when it was
+never enabled, so a rejected click means the program wants keyboard input.
 
-Some programs ask the terminal about itself: the foreground and background
-color, the device attributes, the cursor position. The tool answers those
-queries and passes the answers on, so such programs run normally.
+## Terminal queries
 
-Programs that also use the mouse, alternate screen, or scroll regions work as
-well. Full screen programs that redraw on every keystroke need a `wait`
-before the snapshot, otherwise the capture catches a half drawn frame.
+Programs that ask the terminal for its foreground or background color, device
+attributes, or cursor position are answered and the answers are passed on.
+Those programs run normally.
 
-## Troubleshooting
+## What tends to go wrong
 
-- **Snapshot is blank.** The program had not drawn yet. Raise `--wait`.
-- **Snapshot shows only part of the screen.** The program was still drawing.
-  Raise `--wait` and snapshot again.
-- **Click reports that mouse reporting is off.** The program wants keyboard
-  input. Use keys instead.
-- **Text dump is right but the PNG looks empty.** The program wrote text
-  without colors. Check the JSON cells.
-- **The program exits before the snapshot.** That is normal; the wait stops
-  as soon as the program is gone.
+- Blank PNG: the program had not drawn yet. Raise `--wait`.
+- PNG shows half a screen: the program was still drawing. Wait, snapshot again.
+- Click rejected: no mouse reporting. Use keys.
+- Text dump fine, PNG looks empty: the program wrote text without color.
+  Check `cells`.
+- Program exits before the snapshot: normal. The wait stops with it.
 
-## Notes for agents
+## Working notes
 
 - Snapshot after every action. Do not guess what a program drew.
-- When a snapshot is blank, the program may need more time: raise `--wait`.
-- When the text dump looks right but the PNG looks empty, the program wrote
-  text without colors; check the JSON cells before blaming the renderer.
-- `--text` is cheaper than a PNG when only content matters.
-- Resize before snapshotting when the program adapts to the terminal size;
-  use `--cols` and `--rows` on the same run.
-- Output paths are created for you, so `shots/run1.png` works even when the
-  `shots` directory does not exist yet.
-- A session whose program exits stops blocking the caller: the wait returns
-  as soon as the program is gone, not when the timeout expires.
+- `--text` is cheaper than a PNG when only the content matters.
+- Programs that redraw on every keystroke need a `wait` before the snapshot,
+  or the capture catches a half drawn frame.
+- Resize when the program adapts to the terminal size, and use the same
+  `--cols` and `--rows` for the snapshot.
+- Output directories are created for you, so `shots/run1.png` works even when
+  `shots` does not exist yet.
