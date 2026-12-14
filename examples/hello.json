@@ -1,0 +1,12 @@
+{
+  "command": "sh",
+  "args": ["-c", "cat"],
+  "steps": [
+    { "action": "wait", "idle": "300ms" },
+    { "action": "type", "text": "hello from agent-terminal" },
+    { "action": "key", "keys": "enter" },
+    { "action": "wait", "idle": "300ms" },
+    { "action": "snapshot", "out": ".out/hello.png" },
+    { "action": "text" }
+  ]
+}

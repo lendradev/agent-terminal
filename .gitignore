@@ -19,3 +19,11 @@ target/
 .DS_Store
 *.log
 .idea/
+
+# Agent Terminal
+.aimem/
+/out/
+.out/
+/.agent-terminal/
+/agent-terminal
+*.png

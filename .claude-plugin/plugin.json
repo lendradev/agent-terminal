@@ -1,0 +1,13 @@
+{
+  "name": "agent-terminal",
+  "version": "0.1.0",
+  "description": "Drive terminal and TUI applications headlessly and take screenshots an AI agent with vision can read",
+  "author": {
+    "name": "Lendra",
+    "url": "https://github.com/lendradev"
+  },
+  "homepage": "https://github.com/lendradev/agent-terminal",
+  "repository": "https://github.com/lendradev/agent-terminal",
+  "license": "MIT",
+  "keywords": ["terminal", "tui", "screenshot", "headless", "automation", "testing"]
+}

@@ -1,0 +1,7 @@
+{
+  "command": "htop",
+  "steps": [
+    { "action": "wait", "idle": "1200ms" },
+    { "action": "snapshot", "out": ".out/htop-script.png" }
+  ]
+}

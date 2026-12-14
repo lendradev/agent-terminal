@@ -1,0 +1,26 @@
+{
+  "name": "agent-terminal",
+  "owner": {
+    "name": "Lendra",
+    "url": "https://github.com/lendradev"
+  },
+  "metadata": {
+    "description": "Headless driver and screenshot tool for terminal applications",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "agent-terminal",
+      "source": "./",
+      "description": "Drive terminal and TUI applications headlessly and take screenshots an AI agent with vision can read",
+      "version": "0.1.0",
+      "author": {
+        "name": "Lendra",
+        "url": "https://github.com/lendradev"
+      },
+      "homepage": "https://github.com/lendradev/agent-terminal",
+      "license": "MIT",
+      "keywords": ["terminal", "tui", "screenshot", "headless", "automation", "testing"]
+    }
+  ]
+}
