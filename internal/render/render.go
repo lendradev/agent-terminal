@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"path/filepath"
 )
 
 // Cell is one cell to draw, with colors already resolved.
@@ -45,6 +46,11 @@ func Render(g Grid, f *Font, path string, fg, bg color.Color) error {
 			Underline: cell.Underline,
 			Reverse:   cell.Reverse,
 		})
+	}
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
 	}
 	out, err := os.Create(path)
 	if err != nil {

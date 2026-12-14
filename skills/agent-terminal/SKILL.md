@@ -108,8 +108,21 @@ HTTP on loopback:
 agent-terminal serve --addr 127.0.0.1:8733 htop
 ```
 
+Several programs can run at the same time. Start one more with:
+
+```bash
+curl -s -X POST -d '{"command":"vim","cols":100,"rows":30}' \
+  http://127.0.0.1:8733/sessions
+```
+
+Then address it with `?session=s2` on every other endpoint. Sessions are fully
+independent: each has its own pty, size and screen.
+
 | Endpoint | Body | Effect |
 |---|---|---|
+| `GET /sessions` | | List open session ids |
+| `POST /sessions` | `{"command":"vim","cols":100,"rows":30}` | Start a session, returns its id |
+| `GET /close?session=s1` | | Stop a session |
 | `GET /state` | | Current size in cells |
 | `GET /text` | | Screen as plain text |
 | `GET /cells` | | Screen as JSON cells |
@@ -118,6 +131,9 @@ agent-terminal serve --addr 127.0.0.1:8733 htop
 | `POST /keys` | `{"keys":"ctrl+c"}` | Send key presses |
 | `POST /click` | `{"row":12,"col":40}` | Click a cell |
 | `POST /resize` | `{"cols":100,"rows":30}` | Resize |
+
+Every endpoint except `/sessions` accepts `?session=s1`. Without it the first
+open session is used.
 
 Example:
 
@@ -142,3 +158,7 @@ instead.
 - `--text` is cheaper than a PNG when only content matters.
 - Resize before snapshotting when the program adapts to the terminal size;
   use `--cols` and `--rows` on the same run.
+- Output paths are created for you, so `shots/run1.png` works even when the
+  `shots` directory does not exist yet.
+- A session whose program exits stops blocking the caller: the wait returns
+  as soon as the program is gone, not when the timeout expires.

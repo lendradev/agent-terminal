@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/lendradev/agent-terminal/internal/render"
 	"github.com/lendradev/agent-terminal/internal/term"
@@ -42,13 +41,13 @@ func writeSnapshot(session *term.Session, font *render.Font, out string, opts Op
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(opts.JSON, data, 0o644); err != nil {
+		if err := writeFile(opts.JSON, data); err != nil {
 			return fmt.Errorf("write %q: %w", opts.JSON, err)
 		}
 	}
 	if opts.Text != "" {
 		text := session.Snapshot().Text
-		if err := os.WriteFile(opts.Text, []byte(text), 0o644); err != nil {
+		if err := writeFile(opts.Text, []byte(text)); err != nil {
 			return fmt.Errorf("write %q: %w", opts.Text, err)
 		}
 	}

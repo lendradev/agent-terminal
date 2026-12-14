@@ -46,11 +46,16 @@ Run a sequence of steps from a JSON script:
 agent-terminal script examples/hello.json
 ```
 
-Serve one session over HTTP so an agent can drive it step by step:
+Serve terminal sessions over HTTP so an agent can drive them step by step:
 
 ```bash
 agent-terminal serve --addr 127.0.0.1:8733 htop
 ```
+
+The command on the command line starts the first session. More sessions are
+created with `POST /sessions`, and every other endpoint takes a `session`
+query parameter. Several TUI applications can run at the same time without
+blocking each other.
 
 ## Commands
 
@@ -58,7 +63,7 @@ agent-terminal serve --addr 127.0.0.1:8733 htop
 |---|---|
 | `run` | Start a program, wait for it to settle, write one snapshot |
 | `script` | Run a JSON script of steps against a program |
-| `serve` | Expose one running session over a local HTTP API |
+| `serve` | Expose terminal sessions over a local HTTP API |
 
 ## Flags
 
@@ -100,6 +105,9 @@ The JSON grid gives every non-blank cell with its position:
 
 | Endpoint | Body | Effect |
 |---|---|---|
+| `GET /sessions` | | List open session ids |
+| `POST /sessions` | `{"command":"htop","args":[],"cols":80,"rows":24}` | Start a new session, returns its id |
+| `GET /close?session=s1` | | Stop a session |
 | `GET /state` | | Current size in cells |
 | `GET /text` | | Screen as plain text |
 | `GET /cells` | | Screen as JSON cells with positions |
@@ -108,6 +116,9 @@ The JSON grid gives every non-blank cell with its position:
 | `POST /keys` | `{"keys":"ctrl+c enter"}` | Send key presses |
 | `POST /click` | `{"row":12,"col":40}` | Click a cell |
 | `POST /resize` | `{"cols":100,"rows":30}` | Resize the terminal |
+
+Every endpoint except `/sessions` accepts `?session=s1` to pick a session.
+Without it the first open session is used.
 
 Key names: a single character, `enter`, `tab`, `escape`, `space`, `backspace`,
 `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, `delete`,
@@ -141,6 +152,8 @@ Key names: a single character, `enter`, `tab`, `escape`, `space`, `backspace`,
 - Mouse events are only delivered to programs that enabled mouse reporting.
 - The font is detected on the host, so a machine without a monospace font needs
   `--font` or a font installed.
+- Output paths are created for you: writing `shots/run1.png` creates the
+  `shots` directory when it is missing.
 
 ## License
 

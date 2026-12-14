@@ -16,7 +16,7 @@ const usage = `agent-terminal - headless driver and screenshot tool for terminal
 Usage:
   agent-terminal run [flags] <command> [args...]   run a program and take one snapshot
   agent-terminal script [flags] <script.json>        run a JSON script of steps
-  agent-terminal serve [flags] <command> [args...]   serve one session over HTTP
+  agent-terminal serve [flags] [command] [args...]   serve sessions over HTTP
 
 Flags:
   --cols N        terminal width in cells (default 80)
@@ -97,14 +97,16 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(rest) == 0 {
-		return fmt.Errorf("serve needs a command")
+	command := ""
+	programArgs := []string{}
+	if len(rest) > 0 {
+		command, programArgs = rest[0], rest[1:]
 	}
 	addr := opts.Addr
 	if addr == "" {
 		addr = "127.0.0.1:8733"
 	}
-	return cli.Serve(rest[0], rest[1:], opts, addr)
+	return cli.Serve(command, programArgs, opts, addr)
 }
 
 // parseFlags reads the shared flags and returns the remaining arguments.
