@@ -27,12 +27,13 @@ type Frame struct {
 
 // Frame returns the visible screen with the style of every cell.
 func (s *Session) Frame() Frame {
+	cols, rows := s.Size()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	f := Frame{Rows: s.rows, Cols: s.cols, Grid: make([][]CellStyle, s.rows)}
-	for y := 0; y < s.rows; y++ {
-		row := make([]CellStyle, s.cols)
-		for x := 0; x < s.cols; x++ {
+	f := Frame{Rows: rows, Cols: cols, Grid: make([][]CellStyle, rows)}
+	for y := 0; y < rows; y++ {
+		row := make([]CellStyle, cols)
+		for x := 0; x < cols; x++ {
 			c := s.emu.CellAt(x, y)
 			if c == nil {
 				continue

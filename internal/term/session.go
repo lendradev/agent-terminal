@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/x/vt"
@@ -25,16 +26,26 @@ type Config struct {
 
 // Session is one running program plus the emulator that mirrors its output.
 type Session struct {
-	mu       sync.Mutex
-	cmd      *exec.Cmd
-	ptmx     *os.File
-	emu      *vt.Emulator
-	mouse    *mouseTracker
-	cols     int
-	rows     int
-	closed   bool
-	lastOut  time.Time
-	produced bool
+	// mu guards the emulator. It is only ever held for the duration of one
+	// emulator call, never across a wait, so a waiter can never be blocked by
+	// an emulator call that is itself blocked.
+	mu   sync.Mutex
+	emu  *vt.Emulator
+	cbMu  sync.Mutex
+	cmd  *exec.Cmd
+	ptmx *os.File
+
+	mouse *mouseTracker
+
+	// cols and rows are guarded by sizeMu.
+	sizeMu sync.RWMutex
+	cols   int
+	rows   int
+
+	replies  chan []byte
+	closed   atomic.Bool
+	lastOut  atomic.Int64
+	produced atomic.Bool
 	done     chan struct{}
 	onOutput func([]byte)
 }
@@ -66,19 +77,23 @@ func New(cfg Config) (*Session, error) {
 		cols:    cfg.Cols,
 		rows:    cfg.Rows,
 		done:    make(chan struct{}),
-		lastOut: time.Now(),
+		replies: make(chan []byte, 64),
 	}
+	s.lastOut.Store(time.Now().UnixNano())
 	go s.pump()
+	go s.relay()
+	go s.answer()
 	return s, nil
 }
 
 // OnOutput registers a callback that receives raw bytes from the program.
 func (s *Session) OnOutput(fn func([]byte)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.cbMu.Lock()
+	defer s.cbMu.Unlock()
 	s.onOutput = fn
 }
 
+// pump reads the program output and feeds the emulator.
 func (s *Session) pump() {
 	defer close(s.done)
 	buf := make([]byte, 16<<10)
@@ -89,11 +104,13 @@ func (s *Session) pump() {
 			copy(chunk, buf[:n])
 			s.mu.Lock()
 			s.emu.Write(chunk)
-			s.mouse.observe(chunk)
-			s.lastOut = time.Now()
-			s.produced = true
-			fn := s.onOutput
 			s.mu.Unlock()
+			s.mouse.observe(chunk)
+			s.lastOut.Store(time.Now().UnixNano())
+			s.produced.Store(true)
+			s.cbMu.Lock()
+			fn := s.onOutput
+			s.cbMu.Unlock()
 			if fn != nil {
 				fn(chunk)
 			}
@@ -106,9 +123,7 @@ func (s *Session) pump() {
 
 // Send writes raw bytes to the program's input.
 func (s *Session) Send(data []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
+	if s.closed.Load() {
 		return fmt.Errorf("session is closed")
 	}
 	_, err := s.ptmx.Write(data)
@@ -131,12 +146,12 @@ func (s *Session) Press(specs ...string) error {
 
 // Click sends a mouse press and release at a cell coordinate.
 func (s *Session) Click(row, col, button int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
+	if s.closed.Load() {
 		return fmt.Errorf("session is closed")
 	}
+	s.mu.Lock()
 	seq, ok := s.mouse.click(row, col, button)
+	s.mu.Unlock()
 	if !ok {
 		return fmt.Errorf("the program did not enable mouse reporting")
 	}
@@ -149,16 +164,30 @@ func (s *Session) Resize(cols, rows int) error {
 	if cols <= 0 || rows <= 0 {
 		return fmt.Errorf("size must be positive, got %dx%d", cols, rows)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.sizeMu.Lock()
 	s.cols, s.rows = cols, rows
+	s.sizeMu.Unlock()
+	s.mu.Lock()
 	s.emu.Resize(cols, rows)
+	s.mu.Unlock()
 	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 }
 
 // Size returns the current terminal size in cells.
 func (s *Session) Size() (int, int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.sizeMu.RLock()
+	defer s.sizeMu.RUnlock()
 	return s.cols, s.rows
+}
+
+// Close kills the program and releases the pty.
+func (s *Session) Close() error {
+	if !s.closed.CompareAndSwap(false, true) {
+		return nil
+	}
+	if s.cmd.Process != nil {
+		_ = s.cmd.Process.Kill()
+	}
+	_ = s.emu.Close()
+	return s.ptmx.Close()
 }

@@ -33,9 +33,10 @@ type Grid struct {
 
 // Snapshot reads the emulator screen and returns cells and plain text.
 func (s *Session) Snapshot() Grid {
+	cols, rows := s.Size()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return snapshotOf(s.emu, s.cols, s.rows)
+	return snapshotOf(s.emu, cols, rows)
 }
 
 // SnapshotJSON returns the grid as indented JSON.
